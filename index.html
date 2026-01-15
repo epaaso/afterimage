@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shader de Franjas Verticales</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #1a1a1a; color: #fff; overflow: hidden; height: 100vh; display: flex; }
+        #canvas-container { display: flex; align-items: center; justify-content: flex-start; flex: 1; padding: 20px; }
+        #glcanvas { display: block; border: 2px solid #444; }
+        #controls { width: 320px; flex-shrink: 0; padding: 20px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; max-height: 100vh; }
+        .control-group { display: flex; flex-direction: column; gap: 4px; padding: 8px; background: #252525; border-radius: 6px; }
+        .control-header { display: flex; justify-content: space-between; align-items: center; }
+        .control-group label { font-size: 10px; color: #aaa; text-transform: uppercase; letter-spacing: 0.5px; }
+        .play-btn { background: #d4a017; border: none; color: white; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; font-size: 11px; transition: background 0.3s; }
+        .play-btn:hover { background: #c49017; }
+        .play-btn.active { background: #b8860b; }
+        input[type="range"] { width: 100%; height: 4px; background: #333; outline: none; border-radius: 2px; cursor: pointer; -webkit-appearance: none; }
+        input[type="range"].golden::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; background: #d4a017; border-radius: 50%; cursor: pointer; }
+        input[type="range"].golden::-moz-range-thumb { width: 14px; height: 14px; background: #d4a017; border-radius: 50%; cursor: pointer; border: none; }
+        input[type="range"].brown::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; background: #8b4513; border-radius: 50%; cursor: pointer; }
+        input[type="range"].brown::-moz-range-thumb { width: 12px; height: 12px; background: #8b4513; border-radius: 50%; cursor: pointer; border: none; }
+        input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; background: #00bcd4; border-radius: 50%; cursor: pointer; }
+        input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; background: #00bcd4; border-radius: 50%; cursor: pointer; border: none; }
+        .value-display { font-size: 13px; color: #d4a017; font-weight: bold; }
+        .animation-controls { display: none; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid #333; }
+        .animation-controls.active { display: flex; }
+        .animation-controls label { font-size: 9px; color: #888; }
+        .wave-select { display: flex; flex-direction: column; gap: 4px; }
+        .wave-select select, .bounce-select select { background: #333; color: #fff; border: 1px solid #555; padding: 6px; border-radius: 4px; font-size: 11px; cursor: pointer; }
+        .bounce-select { display: flex; flex-direction: column; gap: 4px; }
+        .main-play-container { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px; background: #2a2a2a; border-radius: 8px; border: 2px solid #444; }
+        .main-play-btn { width: 55px; height: 55px; border-radius: 50%; background: linear-gradient(135deg, #d4a017 0%, #b8860b 100%); border: none; color: white; font-size: 22px; cursor: pointer; transition: all 0.3s; box-shadow: 0 3px 12px rgba(212, 160, 23, 0.4); display: flex; align-items: center; justify-content: center; }
+        .main-play-btn:hover { transform: scale(1.05); box-shadow: 0 4px 15px rgba(212, 160, 23, 0.6); }
+        .main-play-btn:active { transform: scale(0.98); }
+        .main-play-btn.paused { background: linear-gradient(135deg, #666 0%, #444 100%); box-shadow: 0 3px 12px rgba(100, 100, 100, 0.4); }
+        .color-picker-container { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+        .color-slider-group { display: flex; flex-direction: column; gap: 4px; }
+        .color-slider-group label { font-size: 9px; color: #888; text-transform: uppercase; letter-spacing: 0.5px; }
+        .color-slider-group input[type="range"] { height: 6px; }
+        .hue-slider::-webkit-slider-thumb, .sat-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; background: white; border: 2px solid #333; border-radius: 50%; cursor: pointer; }
+        .hue-slider::-moz-range-thumb, .sat-slider::-moz-range-thumb { width: 14px; height: 14px; background: white; border: 2px solid #333; border-radius: 50%; cursor: pointer; }
+        .color-preview { width: 100%; height: 20px; border-radius: 4px; border: 2px solid #444; box-shadow: inset 0 1px 3px rgba(0,0,0,0.3); }
+        .movement-container { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: #252525; border-radius: 6px; }
+        .movement-toggle { display: flex; gap: 8px; }
+        .movement-toggle button { flex: 1; padding: 8px; background: #333; border: 1px solid #555; color: #aaa; cursor: pointer; border-radius: 4px; font-size: 11px; transition: all 0.3s; }
+        .movement-toggle button.active { background: #d4a017; color: white; border-color: #d4a017; }
+        .arrow-container { display: none; flex-direction: column; align-items: center; gap: 10px; padding-top: 10px; border-top: 1px solid #333; }
+        .arrow-container.active { display: flex; }
+        .clock-circle { width: 120px; height: 120px; }
+        .hour-selector { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+        .hour-selector label { font-size: 9px; color: #888; text-transform: uppercase; }
+        .hour-selector select { background: #333; color: #fff; border: 1px solid #555; padding: 6px; border-radius: 4px; font-size: 11px; cursor: pointer; width: 100%; }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"><canvas id="glcanvas"></canvas></div>
+    <div id="controls">
+        <div class="main-play-container">
+            <button class="main-play-btn" id="mainPlayBtn">▶</button>
+            <div class="color-picker-container">
+                <div class="color-slider-group">
+                    <label>Matiz (Hue)</label>
+                    <input type="range" id="hueSlider" class="hue-slider" min="0" max="360" value="200" step="1">
+                    <span style="font-size: 11px; color: #aaa;" id="hue-value">200°</span>
+                </div>
+                <div class="color-slider-group">
+                    <label>Saturación</label>
+                    <input type="range" id="satSlider" class="sat-slider" min="0" max="100" value="0" step="1">
+                    <span style="font-size: 11px; color: #aaa;" id="sat-value">0%</span>
+                </div>
+                <div class="color-slider-group">
+                    <label>Luminosidad</label>
+                    <input type="range" id="lumSlider" class="sat-slider" min="0" max="100" value="27" step="1">
+                    <span style="font-size: 11px; color: #aaa;" id="lum-value">27%</span>
+                </div>
+                <div class="color-preview" id="colorPreview"></div>
+            </div>
+        </div>
+        <div class="wave-select"><label>Tipo de Onda</label><select id="waveType"><option value="sin">Seno</option><option value="cos">Coseno</option></select></div>
+        <div class="wave-select"><label>Sistema de Coordenadas</label><select id="coordSystem"><option value="cartesian">Cartesianas</option><option value="polar">Polares</option></select></div>
+        <div class="control-group">
+            <div class="control-header"><label for="frequency">Número de onda</label><button class="play-btn" data-param="frequency">▶</button></div>
+            <input type="range" id="frequency" class="golden" min="0" max="200" value="33" step="1">
+            <span class="value-display" id="freq-value">33</span>
+            <div class="animation-controls" id="freq-anim">
+                <label>Rango</label>
+                <div style="display: flex; gap: 4px; align-items: center;">
+                    <input type="number" id="freq-min" min="0" max="200" value="0" style="width: 50px; padding: 3px; background: #333; border: 1px solid #555; color: #fff; border-radius: 3px; font-size: 10px;">
+                    <span style="color: #888; font-size: 10px;">-</span>
+                    <input type="number" id="freq-max" min="0" max="200" value="200" style="width: 50px; padding: 3px; background: #333; border: 1px solid #555; color: #fff; border-radius: 3px; font-size: 10px;">
+                </div>
+                <label>Velocidad</label>
+                <input type="range" id="freq-speed" class="brown" min="20" max="1000" value="1000" step="1">
+                <span style="font-size: 10px; color: #8b4513;" id="freq-speed-value">1000s</span>
+                <div class="bounce-select"><label>Rebote</label><select id="freq-bounce"><option value="pingpong">Ping-Pong</option><option value="linear">Lineal</option><option value="linear-inv">Lineal Inv</option></select></div>
+            </div>
+        </div>
+        <div class="control-group">
+            <div class="control-header"><label for="vibration">Frecuencia</label><button class="play-btn" data-param="vibration">▶</button></div>
+            <input type="range" id="vibration" class="golden" min="0.2" max="30" value="13.8" step="0.1">
+            <span class="value-display" id="vib-value">13.8 Hz</span>
+            <div class="animation-controls" id="vib-anim">
+                <label>Rango</label>
+                <div style="display: flex; gap: 4px; align-items: center;">
+                    <input type="number" id="vib-min" min="0.2" max="30" value="0.2" step="0.1" style="width: 50px; padding: 3px; background: #333; border: 1px solid #555; color: #fff; border-radius: 3px; font-size: 10px;">
+                    <span style="color: #888; font-size: 10px;">-</span>
+                    <input type="number" id="vib-max" min="0.2" max="30" value="30" step="0.1" style="width: 50px; padding: 3px; background: #333; border: 1px solid #555; color: #fff; border-radius: 3px; font-size: 10px;">
+                </div>
+                <label>Velocidad</label>
+                <input type="range" id="vib-speed" class="brown" min="0.5" max="1000" value="1000" step="0.5">
+                <span style="font-size: 10px; color: #8b4513;" id="vib-speed-value">1000s</span>
+                <div class="bounce-select"><label>Rebote</label><select id="vib-bounce"><option value="pingpong">Ping-Pong</option><option value="linear">Lineal</option><option value="linear-inv">Lineal Inv</option></select></div>
+            </div>
+        </div>
+        <div class="control-group">
+            <div class="control-header"><label for="amplitude">Amplitud</label><button class="play-btn" data-param="amplitude">▶</button></div>
+            <input type="range" id="amplitude" class="golden" min="0" max="3" value="0.3" step="0.1">
+            <span class="value-display" id="amp-value">0.3</span>
+            <div class="animation-controls" id="amp-anim">
+                <label>Rango</label>
+                <div style="display: flex; gap: 4px; align-items: center;">
+                    <input type="number" id="amp-min" min="0" max="3" value="0" step="0.1" style="width: 50px; padding: 3px; background: #333; border: 1px solid #555; color: #fff; border-radius: 3px; font-size: 10px;">
+                    <span style="color: #888; font-size: 10px;">-</span>
+                    <input type="number" id="amp-max" min="0" max="3" value="3" step="0.1" style="width: 50px; padding: 3px; background: #333; border: 1px solid #555; color: #fff; border-radius: 3px; font-size: 10px;">
+                </div>
+                <label>Velocidad</label>
+                <input type="range" id="amp-speed" class="brown" min="20" max="1000" value="1000" step="1">
+                <span style="font-size: 10px; color: #8b4513;" id="amp-speed-value">1000s</span>
+                <div class="bounce-select"><label>Rebote</label><select id="amp-bounce"><option value="pingpong">Ping-Pong</option><option value="linear">Lineal</option><option value="linear-inv">Lineal Inv</option></select></div>
+            </div>
+        </div>
+        <div class="control-group">
+            <div class="control-header"><label for="angle">Ángulo</label><button class="play-btn" data-param="angle">▶</button></div>
+            <input type="range" id="angle" class="golden" min="0" max="180" value="0" step="1">
+            <span class="value-display" id="angle-value">0°</span>
+            <div class="animation-controls" id="angle-anim">
+                <label>Rango</label>
+                <div style="display: flex; gap: 4px; align-items: center;">
+                    <input type="number" id="angle-min" min="0" max="180" value="0" style="width: 50px; padding: 3px; background: #333; border: 1px solid #555; color: #fff; border-radius: 3px; font-size: 10px;">
+                    <span style="color: #888; font-size: 10px;">-</span>
+                    <input type="number" id="angle-max" min="0" max="180" value="180" style="width: 50px; padding: 3px; background: #333; border: 1px solid #555; color: #fff; border-radius: 3px; font-size: 10px;">
+                </div>
+                <label>Velocidad</label>
+                <input type="range" id="angle-speed" class="brown" min="20" max="1000" value="1000" step="1">
+                <span style="font-size: 10px; color: #8b4513;" id="angle-speed-value">1000s</span>
+                <div class="bounce-select"><label>Rebote</label><select id="angle-bounce"><option value="pingpong">Ping-Pong</option><option value="linear">Lineal</option><option value="linear-inv">Lineal Inv</option></select></div>
+            </div>
+        </div>
+        <div class="movement-container">
+            <label style="font-size: 10px; color: #aaa; text-transform: uppercase;">Movimiento</label>
+            <div class="movement-toggle">
+                <button id="noMovementBtn" class="active">No se ve</button>
+                <button id="yesMovementBtn">Se ve</button>
+            </div>
+            <div class="arrow-container" id="arrowContainer">
+                <svg class="clock-circle" id="clockSvg" viewBox="0 0 100 100" style="cursor: pointer; transform: rotate(90deg);">
+                    <circle cx="50" cy="50" r="45" fill="none" stroke="#555" stroke-width="2"/>
+                    <g id="arrowGroup" transform="rotate(-90 50 50)">
+                        <line x1="50" y1="50" x2="50" y2="15" stroke="#d4a017" stroke-width="3" stroke-linecap="round"/>
+                        <polygon points="50,10 45,20 55,20" fill="#d4a017"/>
+                    </g>
+                    <circle cx="50" cy="50" r="4" fill="#d4a017"/>
+                </svg>
+                <div class="hour-selector">
+                    <label>Hora</label>
+                    <select id="hourSelect">
+                        <option value="12">12</option>
+                        <option value="1">1</option>
+                        <option value="2">2</option>
+                        <option value="3">3</option>
+                        <option value="4">4</option>
+                        <option value="5">5</option>
+                        <option value="6">6</option>
+                        <option value="7">7</option>
+                        <option value="8">8</option>
+                        <option value="9">9</option>
+                        <option value="10">10</option>
+                        <option value="11">11</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+const c=document.getElementById('glcanvas'),gl=c.getContext('webgl');
+let M=true,bg={h:200,s:0,l:27},p={frequency:33,vibration:13.8,amplitude:0.3,angle:0,waveType:'sin',coordSystem:'cartesian'};
+let anims={frequency:{active:false,min:0,max:200,speed:1000,bounce:'pingpong',startTime:0,startValue:33,initialProgress:0},vibration:{active:false,min:0.2,max:30,speed:1000,bounce:'pingpong',startTime:0,startValue:13.8,initialProgress:0},amplitude:{active:false,min:0,max:3,speed:1000,bounce:'pingpong',startTime:0,startValue:0.3,initialProgress:0},angle:{active:false,min:0,max:180,speed:1000,bounce:'pingpong',startTime:0,startValue:0,initialProgress:0}};
+
+const el={frequency:document.getElementById('frequency'),vibration:document.getElementById('vibration'),amplitude:document.getElementById('amplitude'),angle:document.getElementById('angle'),waveType:document.getElementById('waveType'),coordSystem:document.getElementById('coordSystem')};
+
+el.frequency.addEventListener('input',e=>{p.frequency=parseFloat(e.target.value);document.getElementById('freq-value').textContent=p.frequency.toFixed(0);if(anims.frequency.active)recalc('frequency');});
+el.vibration.addEventListener('input',e=>{p.vibration=parseFloat(e.target.value);document.getElementById('vib-value').textContent=p.vibration.toFixed(1)+' Hz';if(anims.vibration.active)recalc('vibration');});
+el.amplitude.addEventListener('input',e=>{p.amplitude=parseFloat(e.target.value);document.getElementById('amp-value').textContent=p.amplitude.toFixed(1);if(anims.amplitude.active)recalc('amplitude');});
+el.angle.addEventListener('input',e=>{p.angle=parseFloat(e.target.value);document.getElementById('angle-value').textContent=p.angle.toFixed(0)+'°';if(anims.angle.active)recalc('angle');});
+
+function recalc(n){const a=anims[n],r=a.max-a.min,v=(p[n]-a.min)/r;a.startTime=performance.now()/1000;if(a.bounce==='pingpong')a.initialProgress=v*0.5;else if(a.bounce==='linear')a.initialProgress=v;else a.initialProgress=1-v;}
+
+el.waveType.addEventListener('change',e=>p.waveType=e.target.value);
+el.coordSystem.addEventListener('change',e=>p.coordSystem=e.target.value);
+
+function setupAnim(n){const pre=n==='frequency'?'freq':n==='vibration'?'vib':n==='amplitude'?'amp':'angle';document.getElementById(`${pre}-min`).addEventListener('input',e=>anims[n].min=parseFloat(e.target.value));document.getElementById(`${pre}-max`).addEventListener('input',e=>anims[n].max=parseFloat(e.target.value));document.getElementById(`${pre}-speed`).addEventListener('input',e=>{anims[n].speed=parseFloat(e.target.value);document.getElementById(`${pre}-speed-value`).textContent=anims[n].speed.toFixed(1)+'s';});document.getElementById(`${pre}-bounce`).addEventListener('change',e=>anims[n].bounce=e.target.value);}
+
+setupAnim('frequency');
+setupAnim('vibration');
+setupAnim('amplitude');
+setupAnim('angle');
+
+const hs=document.getElementById('hueSlider'),ss=document.getElementById('satSlider'),ls=document.getElementById('lumSlider'),cp=document.getElementById('colorPreview'),mpb=document.getElementById('mainPlayBtn');
+
+function updBg(){cp.style.backgroundColor=`hsl(${bg.h},${bg.s}%,${bg.l}%)`;}
+updBg();
+
+hs.addEventListener('input',e=>{bg.h=parseInt(e.target.value);document.getElementById('hue-value').textContent=bg.h+'°';updBg();});
+ss.addEventListener('input',e=>{bg.s=parseInt(e.target.value);document.getElementById('sat-value').textContent=bg.s+'%';updBg();});
+ls.addEventListener('input',e=>{bg.l=parseInt(e.target.value);document.getElementById('lum-value').textContent=bg.l+'%';updBg();});
+
+mpb.addEventListener('click',()=>{M=!M;mpb.textContent=M?'▶':'⏸';mpb.classList.toggle('paused');});
+
+document.querySelectorAll('.play-btn').forEach(b=>{b.addEventListener('click',()=>{const n=b.dataset.param,a=anims[n];a.active=!a.active;b.classList.toggle('active');b.textContent=a.active?'⏸':'▶';const cid=n==='frequency'?'freq-anim':n==='vibration'?'vib-anim':n==='amplitude'?'amp-anim':'angle-anim';document.getElementById(cid).classList.toggle('active');if(a.active){const r=a.max-a.min;if(r===0)a.initialProgress=0;else{const v=(p[n]-a.min)/r;if(a.bounce==='pingpong')a.initialProgress=v*0.5;else if(a.bounce==='linear')a.initialProgress=v;else a.initialProgress=1-v;}a.startTime=performance.now()/1000;a.startValue=p[n];}else{p[n]=getAnim(n,performance.now()/1000);}});});
+
+function getAnim(n,t){const a=anims[n];if(!a.active)return p[n];const e=t-a.startTime;let pr=(e/a.speed)+a.initialProgress;pr=pr%1;let s;if(a.bounce==='pingpong')s=pr<0.5?pr*2:2-pr*2;else if(a.bounce==='linear')s=pr;else s=1-pr;const v=a.min+s*(a.max-a.min);p[n]=v;return v;}
+
+const noMovBtn=document.getElementById('noMovementBtn'),yesMovBtn=document.getElementById('yesMovementBtn'),arrCont=document.getElementById('arrowContainer'),hourSel=document.getElementById('hourSelect'),arrGrp=document.getElementById('arrowGroup'),clockSvg=document.getElementById('clockSvg');
+
+function updateArrow(hour){const angle=(hour%12)*30-90;arrGrp.setAttribute('transform',`rotate(${angle} 50 50)`);}
+
+noMovBtn.addEventListener('click',()=>{noMovBtn.classList.add('active');yesMovBtn.classList.remove('active');arrCont.classList.remove('active');});
+yesMovBtn.addEventListener('click',()=>{yesMovBtn.classList.add('active');noMovBtn.classList.remove('active');arrCont.classList.add('active');});
+hourSel.addEventListener('change',e=>{const h=parseInt(e.target.value);updateArrow(h);});
+
+clockSvg.addEventListener('click',e=>{const rect=clockSvg.getBoundingClientRect();const x=e.clientX-rect.left;const y=e.clientY-rect.top;const svgX=(x/rect.width)*100;const svgY=(y/rect.height)*100;const dx=svgX-50;const dy=svgY-50;let angleRad=Math.atan2(dy,dx);let angleDeg=angleRad*180/Math.PI;if(angleDeg<0)angleDeg+=360;angleDeg=(angleDeg+90)%360;let hour=Math.round(angleDeg/30);if(hour===0)hour=12;hourSel.value=hour;updateArrow(hour);});
+
+function resize(){const ct=document.getElementById('canvas-container'),mw=ct.clientWidth,mh=ct.clientHeight,ar=3/2;let w,h;if(mw/mh>ar){h=mh;w=h*ar;}else{w=mw;h=w/ar;}c.width=w;c.height=h;c.style.width=w+'px';c.style.height=h+'px';gl.viewport(0,0,w,h);}
+
+const vs=`attribute vec2 position;void main(){gl_Position=vec4(position,0.0,1.0);}`;
+
+const fs=`precision highp float;uniform vec2 resolution;uniform float frequency;uniform float time;uniform float vibrationFreq;uniform float amplitude;uniform float angle;uniform int waveType;uniform int coordSystem;
+#define PI 3.14159265359
+void main(){vec2 uv=gl_FragCoord.xy/resolution;vec2 cen=uv-0.5;cen.x*=resolution.x/resolution.y;float w;if(coordSystem==0){float aR=radians(angle);float cA=cos(aR);float sA=sin(aR);vec2 rot=vec2(cen.x*cA-cen.y*sA,cen.x*sA+cen.y*cA);float disp=amplitude*sin(time*vibrationFreq*2.0*PI)/frequency;float x=rot.x+disp;if(waveType==0)w=sin(x*frequency*2.0*PI);else w=cos(x*frequency*2.0*PI);}else{float r=length(cen)*2.0;float th=atan(cen.y,cen.x);float disp=amplitude*sin(time*vibrationFreq*2.0*PI)/(frequency*10.0);float aM=mod(angle+45.0,90.0);if(aM<10.0||aM>80.0){float thd=th+disp;if(waveType==0)w=sin(thd*frequency*0.5);else w=cos(thd*frequency*0.5);}else{float rd=r+disp;if(waveType==0)w=sin(rd*frequency*10.0);else w=cos(rd*frequency*10.0);}}float i=w*0.5+0.5;vec3 col=vec3(i);gl_FragColor=vec4(col,1.0);}`;
+
+function compileShader(src,type){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){console.error('Shader error:',gl.getShaderInfoLog(s));gl.deleteShader(s);return null;}return s;}
+
+const vsh=compileShader(vs,gl.VERTEX_SHADER),fsh=compileShader(fs,gl.FRAGMENT_SHADER),prg=gl.createProgram();
+gl.attachShader(prg,vsh);
+gl.attachShader(prg,fsh);
+gl.linkProgram(prg);
+if(!gl.getProgramParameter(prg,gl.LINK_STATUS)){console.error('Link error:',gl.getProgramInfoLog(prg));}
+gl.useProgram(prg);
+
+const verts=new Float32Array([-1,-1,1,-1,-1,1,1,1]),buf=gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+gl.bufferData(gl.ARRAY_BUFFER,verts,gl.STATIC_DRAW);
+
+const posLoc=gl.getAttribLocation(prg,'position');
+gl.enableVertexAttribArray(posLoc);
+gl.vertexAttribPointer(posLoc,2,gl.FLOAT,false,0,0);
+
+const u={resolution:gl.getUniformLocation(prg,'resolution'),frequency:gl.getUniformLocation(prg,'frequency'),time:gl.getUniformLocation(prg,'time'),vibrationFreq:gl.getUniformLocation(prg,'vibrationFreq'),amplitude:gl.getUniformLocation(prg,'amplitude'),angle:gl.getUniformLocation(prg,'angle'),waveType:gl.getUniformLocation(prg,'waveType'),coordSystem:gl.getUniformLocation(prg,'coordSystem')};
+
+let startTime=null;
+
+function render(ts){
+    if(!startTime)startTime=ts;
+    const t=(ts-startTime)*0.001;
+    
+    if(!M){
+        const h=bg.h/360,s=bg.s/100,l=bg.l/100;
+        let r,g,b;
+        if(s===0){
+            r=g=b=l;
+        }else{
+            const h2rgb=(p,q,t)=>{
+                if(t<0)t+=1;
+                if(t>1)t-=1;
+                if(t<1/6)return p+(q-p)*6*t;
+                if(t<1/2)return q;
+                if(t<2/3)return p+(q-p)*(2/3-t)*6;
+                return p;
+            };
+            const q=l<0.5?l*(1+s):l+s-l*s,p2=2*l-q;
+            r=h2rgb(p2,q,h+1/3);
+            g=h2rgb(p2,q,h);
+            b=h2rgb(p2,q,h-1/3);
+        }
+        gl.clearColor(r,g,b,1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        requestAnimationFrame(render);
+        return;
+    }
+    
+    c.style.backgroundColor='';
+    
+    const cf=getAnim('frequency',t),cv=getAnim('vibration',t),ca=getAnim('amplitude',t),cang=getAnim('angle',t);
+    
+    if(anims.frequency.active){
+        document.getElementById('freq-value').textContent=cf.toFixed(0);
+        el.frequency.value=cf;
+    }
+    if(anims.vibration.active){
+        document.getElementById('vib-value').textContent=cv.toFixed(1)+' Hz';
+        el.vibration.value=cv;
+    }
+    if(anims.amplitude.active){
+        document.getElementById('amp-value').textContent=ca.toFixed(1);
+        el.amplitude.value=ca;
+    }
+    if(anims.angle.active){
+        document.getElementById('angle-value').textContent=cang.toFixed(0)+'°';
+        el.angle.value=cang;
+    }
+    
+    gl.uniform2f(u.resolution,c.width,c.height);
+    gl.uniform1f(u.frequency,cf);
+    gl.uniform1f(u.time,t);
+    gl.uniform1f(u.vibrationFreq,cv);
+    gl.uniform1f(u.amplitude,ca);
+    gl.uniform1f(u.angle,cang);
+    gl.uniform1i(u.waveType,p.waveType==='sin'?0:1);
+    gl.uniform1i(u.coordSystem,p.coordSystem==='cartesian'?0:1);
+    
+    gl.clearColor(0,0,0,1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    requestAnimationFrame(render);
+}
+
+resize();
+window.addEventListener('resize',resize);
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
+
